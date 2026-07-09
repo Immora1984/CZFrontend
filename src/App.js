@@ -1,19 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useWebSocket } from './hooks/useWebSocket';
 import apiService from './services/api';
 import ReportSelector from './components/ReportSelector';
 import UploadForm from './components/UploadForm';
-import ProgressIndicator from './components/ProgressIndicator';
 import './App.css';
 
 function App() {
-    const [step, setStep] = useState('select'); // 'select' | 'upload'
+    const [step, setStep] = useState('select');
     const [selectedReport, setSelectedReport] = useState(null);
     const [selectedFile, setSelectedFile] = useState(null);
     const [selectedColumns, setSelectedColumns] = useState([]);
     const [taskId, setTaskId] = useState(null);
     const [uploadError, setUploadError] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
+    const hasDownloaded = useRef(false); // флаг для предотвращения повторных скачиваний
 
     const {
         connected,
@@ -26,7 +26,6 @@ function App() {
         requestProgress
     } = useWebSocket();
 
-    // Все доступные колонки (список для выбора)
     const allColumns = [
         { id: 'CIS', label: 'CIS' },
         { id: 'GTIN', label: 'GTIN' },
@@ -63,18 +62,15 @@ function App() {
         { id: 'Certificate Index', label: 'Certificate Index' }
     ];
 
-    // Инициализация – все колонки выбраны
     useEffect(() => {
         setSelectedColumns(allColumns.map(col => col.id));
     }, []);
 
-    // Выбор отчёта -> переход к загрузке
     const handleSelectReport = (reportType) => {
         setSelectedReport(reportType);
         setStep('upload');
     };
 
-    // Обработка загрузки
     const handleUpload = async (file, columns) => {
         if (!file) {
             alert('Пожалуйста, выберите файл');
@@ -89,6 +85,7 @@ function App() {
         setIsLoading(true);
         setUploadError(null);
         setTaskId(null);
+        hasDownloaded.current = false; // сброс флага для новой задачи
 
         try {
             const columnSelection = { selectedColumns: columns };
@@ -101,12 +98,9 @@ function App() {
                 if (sessionId) {
                     localStorage.setItem('sessionId', sessionId);
                     connect(sessionId);
-                    // Запрашиваем прогресс сразу после подключения
                     setTimeout(() => requestProgress(), 500);
                 }
-                // Возвращаемся к выбору отчёта
                 setStep('select');
-                // Очищаем форму
                 setSelectedFile(null);
                 setSelectedColumns(allColumns.map(col => col.id));
             } else {
@@ -120,28 +114,43 @@ function App() {
         }
     };
 
-    // Скачивание результата
-    const handleDownload = () => {
+    const handleDownload = async () => {
         const id = taskId || (result && result.id);
         if (id) {
-            apiService.downloadFile(id);
+            try {
+                await apiService.downloadFile(id);
+                console.log('✅ Файл успешно скачан');
+            } catch (error) {
+                console.error('Ошибка скачивания:', error);
+                setUploadError('Не удалось скачать файл: ' + error.message);
+            }
         }
     };
 
-    // При получении прогресса – если статус ERROR, показываем ошибку
+    // ✅ Автоматическое скачивание при завершении
+    useEffect(() => {
+        if (progress && progress.status === 'SUCCESS' && !hasDownloaded.current) {
+            const id = taskId || (result && result.id);
+            if (id) {
+                console.log('⬇️ Автоматическое скачивание файла...');
+                hasDownloaded.current = true;
+                handleDownload();
+                // Также сбрасываем статус isLoading, если он ещё активен
+                setIsLoading(false);
+                setIsUploading(false);
+            }
+        }
+    }, [progress, taskId, result]);
+
+    // Если ошибка – сбрасываем флаги
     useEffect(() => {
         if (progress && progress.status === 'ERROR') {
             setUploadError(progress.errorDetails || 'Ошибка обработки');
             setIsLoading(false);
             setIsUploading(false);
         }
-        if (progress && progress.status === 'SUCCESS') {
-            setIsLoading(false);
-            setIsUploading(false);
-        }
     }, [progress]);
 
-    // Если подключились к WebSocket, запрашиваем прогресс
     useEffect(() => {
         if (connected && taskId) {
             requestProgress();
@@ -150,30 +159,20 @@ function App() {
 
     return (
         <div className="app">
-            {/* Шапка с прогрессом */}
-            <header className="app-header">
-                {progress && (progress.status === 'PROCESS' || progress.status === 'SUCCESS' || progress.status === 'ERROR') && (
-                    <ProgressIndicator
-                        progress={progress}
-                        onDownload={handleDownload}
-                        onClose={() => {
-                            // Можно сбросить прогресс
-                        }}
-                    />
-                )}
-                {uploadError && (
-                    <div className="app-error">
-                        ❌ {uploadError}
-                        <button onClick={() => setUploadError(null)}>×</button>
-                    </div>
-                )}
-            </header>
+            {uploadError && (
+                <div className="app-error">
+                    ❌ {uploadError}
+                    <button onClick={() => setUploadError(null)}>×</button>
+                </div>
+            )}
 
             <main className="app-main">
                 {step === 'select' && (
                     <ReportSelector
                         onSelect={handleSelectReport}
-                        availableReports={['CIS_INFO']} // можно расширить
+                        availableReports={['CIS_INFO']}
+                        progress={progress}
+                        onDownload={handleDownload}
                     />
                 )}
 

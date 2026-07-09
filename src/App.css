@@ -5,7 +5,7 @@
 }
 
 body {
-    background: #1a1a2e;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
     color: #e0e0e0;
     font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     min-height: 100vh;
@@ -23,20 +23,19 @@ body {
     align-items: center;
 }
 
-.app-header {
-    width: 100%;
-    margin-bottom: 20px;
-}
-
 .app-error {
-    background: #f8d7da;
-    color: #721c24;
-    padding: 10px 16px;
-    border-radius: 8px;
+    background: rgba(255, 0, 0, 0.15);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 0, 0, 0.2);
+    color: #ffb3b3;
+    padding: 12px 20px;
+    border-radius: 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-size: 14px;
+    width: 100%;
+    margin-bottom: 20px;
 }
 
 .app-error button {
@@ -44,7 +43,7 @@ body {
     border: none;
     font-size: 20px;
     cursor: pointer;
-    color: #721c24;
+    color: #ffb3b3;
 }
 
 .app-main {

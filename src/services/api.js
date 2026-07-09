@@ -12,12 +12,6 @@ class ApiService {
             formData.append('file', fileWithType);
             formData.append('reportType', 'CIS_INFO');
 
-            // ❌ НЕ отправляем columnSelection, чтобы избежать ошибки 500
-            // Бэкенд сам использует все колонки по умолчанию
-            // if (columnSelection && columnSelection.selectedColumns) {
-            //     formData.append('columnSelection', JSON.stringify(columnSelection));
-            // }
-
             const sessionId = localStorage.getItem('sessionId');
 
             console.log('📤 Uploading file:', {
@@ -56,8 +50,35 @@ class ApiService {
         });
     }
 
+    // ✅ Улучшенное скачивание без перезагрузки страницы
     async downloadFile(taskId) {
-        window.location.href = `${API_BASE_URL}/download/${taskId}`;
+        const url = `${API_BASE_URL}/download/${taskId}`;
+        try {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const blob = await response.blob();
+            const contentDisposition = response.headers.get('Content-Disposition');
+            let filename = 'report.xlsx';
+            if (contentDisposition) {
+                const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+                if (match) {
+                    filename = match[1].replace(/['"]/g, '');
+                }
+            }
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch (error) {
+            console.error('Download error:', error);
+            // В случае ошибки можно попробовать старый метод
+            window.location.href = url;
+        }
     }
 }
 

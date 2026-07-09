@@ -1,6 +1,6 @@
 import React from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import FileUpload from './components/FileUpload';  // ✅ Импорт компонента
+import FileUpload from './components/FileUpload.jsx';  // ✅ Импорт компонента
 import './App.css';
 
 function App() {
