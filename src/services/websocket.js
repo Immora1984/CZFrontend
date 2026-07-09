@@ -15,7 +15,6 @@ class WebSocketService {
     }
 
     connect(sessionId, onProgress, onResult, onError) {
-        // Если уже подключены с этим sessionId, просто обновляем колбэки
         if (this.connected && this.sessionId === sessionId) {
             console.log('Already connected with sessionId:', sessionId);
             this.onProgress = onProgress;
@@ -24,7 +23,6 @@ class WebSocketService {
             return;
         }
 
-        // Если подключаемся с другим sessionId, отключаемся
         if (this.isConnecting || this.connected) {
             console.log('Disconnecting existing connection');
             this.disconnect();
@@ -43,6 +41,7 @@ class WebSocketService {
 
         this.client = new Client({
             webSocketFactory: () => socket,
+            // ❌ Убираем connectHeaders – они не нужны для публичных топиков
             debug: (str) => console.log('STOMP:', str),
             reconnectDelay: 5000,
             heartbeatIncoming: 4000,
@@ -52,9 +51,10 @@ class WebSocketService {
                 this.connected = true;
                 this.isConnecting = false;
 
-                // Подписка на прогресс
+                // ✅ Подписка на публичный топик прогресса
+                const progressTopic = `/topic/progress-${this.sessionId}`;
                 const progressSub = this.client.subscribe(
-                    `/user/queue/progress`,
+                    progressTopic,
                     (message) => {
                         try {
                             const data = JSON.parse(message.body);
@@ -69,57 +69,11 @@ class WebSocketService {
                 );
                 this.subscriptions.set('progress', progressSub);
 
-                // Подписка на результат
-                const resultSub = this.client.subscribe(
-                    `/user/queue/result`,
-                    (message) => {
-                        try {
-                            const data = JSON.parse(message.body);
-                            console.log('✅ Result received:', data);
-                            if (this.onResult) {
-                                this.onResult(data);
-                            }
-                        } catch (e) {
-                            console.error('Error parsing result:', e);
-                        }
-                    }
-                );
-                this.subscriptions.set('result', resultSub);
+                // (Опционально) подписки на результат/ошибки – если они используются
+                // Но они не нужны, потому что весь прогресс идёт в топик
+                // Можно удалить, чтобы не засорять логи
 
-                // Подписка на ошибки
-                const errorSub = this.client.subscribe(
-                    `/user/queue/error`,
-                    (message) => {
-                        try {
-                            const data = JSON.parse(message.body);
-                            console.error('❌ Error received:', data);
-                            if (this.onError) {
-                                this.onError(data);
-                            }
-                        } catch (e) {
-                            console.error('Error parsing error:', e);
-                        }
-                    }
-                );
-                this.subscriptions.set('error', errorSub);
-
-                const testSub = this.client.subscribe(
-                    `/topic/progress-${this.sessionId}`,
-                    (message) => {
-                        try {
-                            const data = JSON.parse(message.body);
-                            console.log('🧪 TEST TOPIC PROGRESS RECEIVED:', data);
-                            if (this.onProgress) {
-                                this.onProgress(data);
-                            }
-                        } catch (e) {
-                            console.error('Error parsing test progress:', e);
-                        }
-                    }
-                );
-                this.subscriptions.set('test', testSub);
-
-                // Запрашиваем текущий прогресс
+                // Запрашиваем текущий прогресс после подключения
                 setTimeout(() => {
                     this.requestProgress();
                 }, 500);
@@ -128,8 +82,6 @@ class WebSocketService {
                 console.log('❌ WebSocket disconnected!');
                 this.connected = false;
                 this.isConnecting = false;
-
-                // Если нужно переподключиться
                 if (this.shouldReconnect && this.sessionId) {
                     console.log('🔄 Scheduling reconnection...');
                     setTimeout(() => {
@@ -158,20 +110,10 @@ class WebSocketService {
         this.shouldReconnect = false;
         if (this.client) {
             this.subscriptions.forEach((sub) => {
-                try {
-                    sub.unsubscribe();
-                } catch (e) {
-                    console.warn('Error unsubscribing:', e);
-                }
+                try { sub.unsubscribe(); } catch (e) { console.warn('Error unsubscribing:', e); }
             });
             this.subscriptions.clear();
-
-            try {
-                this.client.deactivate();
-            } catch (e) {
-                console.warn('Error deactivating client:', e);
-            }
-
+            try { this.client.deactivate(); } catch (e) { console.warn('Error deactivating client:', e); }
             this.connected = false;
             this.isConnecting = false;
             this.sessionId = null;
@@ -183,7 +125,6 @@ class WebSocketService {
             console.warn('Cannot request progress - not connected');
             return;
         }
-
         try {
             const sessionId = this.sessionId || localStorage.getItem('sessionId');
             this.client.publish({

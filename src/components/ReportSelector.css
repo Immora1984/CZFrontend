@@ -1,0 +1,45 @@
+.report-selector {
+    text-align: center;
+    width: 100%;
+}
+
+.report-selector-title {
+    font-size: 28px;
+    font-weight: 300;
+    margin-bottom: 40px;
+    color: #c0c0c0;
+}
+
+.report-grid {
+    display: flex;
+    gap: 30px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.report-card {
+    background: #2a2a40;
+    border-radius: 16px;
+    padding: 30px 40px;
+    width: 200px;
+    cursor: pointer;
+    transition: transform 0.2s, background 0.2s;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    text-align: center;
+}
+
+.report-card:hover {
+    transform: scale(1.05);
+    background: #3a3a5a;
+}
+
+.report-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+}
+
+.report-name {
+    font-size: 18px;
+    color: #f0f0f0;
+    font-weight: 400;
+}

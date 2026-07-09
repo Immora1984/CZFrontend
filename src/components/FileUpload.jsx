@@ -6,9 +6,7 @@ import './FileUpload.css';
 
 const FileUpload = () => {
     const [selectedFile, setSelectedFile] = useState(null);
-    const [reportType, setReportType] = useState('CIS_SEARCH');
     const [taskId, setTaskId] = useState(null);
-    const [uploadProgress, setUploadProgress] = useState(0);
     const [uploadError, setUploadError] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [selectedColumns, setSelectedColumns] = useState([]);
@@ -22,27 +20,8 @@ const FileUpload = () => {
         isLoading,
         setIsLoading,
         connect,
-        disconnect,
         requestProgress
     } = useWebSocket();
-
-    const reportTypes = [
-        {
-            value: 'CISES_INFO',
-            label: '📊 CIS Info',
-            description: 'Получение информации по CIS кодам'
-        },
-        {
-            value: 'CIS_SEARCH',
-            label: '🔍 CIS Search',
-            description: 'Поиск и проверка CIS кодов'
-        },
-        {
-            value: 'EXCEL',
-            label: '📋 Excel Report',
-            description: 'Стандартный Excel отчет'
-        }
-    ];
 
     // Все доступные колонки
     const allColumns = [
@@ -81,7 +60,7 @@ const FileUpload = () => {
         { id: 'Certificate Index', label: 'Certificate Index' }
     ];
 
-    // Инициализация - все колонки выбраны по умолчанию
+    // Инициализация – все колонки выбраны
     useEffect(() => {
         setSelectedColumns(allColumns.map(col => col.id));
     }, []);
@@ -103,7 +82,6 @@ const FileUpload = () => {
             }
 
             setSelectedFile(file);
-            setUploadProgress(0);
             setUploadError(null);
         }
     };
@@ -143,33 +121,20 @@ const FileUpload = () => {
         setTaskId(null);
 
         try {
-            const columnSelection = {
-                selectedColumns: selectedColumns
-            };
-
-            const response = await apiService.uploadFile(
-                selectedFile,
-                reportType,
-                columnSelection
-            );
+            const columnSelection = { selectedColumns };
+            // reportType захардкожен в api.js как 'CIS_INFO', поэтому не передаём
+            const response = await apiService.uploadFile(selectedFile, columnSelection);
 
             console.log('Upload response:', response);
 
             if (response && response.id) {
                 setTaskId(response.id);
-                setUploadProgress(100);
-
                 const sessionId = response.sessionId;
                 if (sessionId) {
                     console.log('📌 SessionId from server:', sessionId);
                     localStorage.setItem('sessionId', sessionId);
                     connect(sessionId);
-
-                    setTimeout(() => {
-                        if (connected) {
-                            requestProgress();
-                        }
-                    }, 2000);
+                    // Запрос прогресса будет отправлен автоматически после подключения
                 }
             } else {
                 throw new Error('Не удалось получить ID задачи');
@@ -182,57 +147,44 @@ const FileUpload = () => {
         }
     };
 
-    const handleDownload = async () => {
-        const id = taskId || (result && result.taskId);
+    const handleDownload = () => {
+        const id = taskId || (result && result.id);
         if (id) {
-            try {
-                await apiService.downloadFile(id);
-            } catch (error) {
-                setUploadError('Ошибка при скачивании: ' + error.message);
-            }
+            // Используем window.location для скачивания (или метод из api)
+            window.location.href = `http://localhost:8080/download/${id}`;
         }
     };
 
     const isComplete = progress &&
-        (progress.status === 'SUCCESS' ||
-            progress.status === 'COMPLETED' ||
-            progress.progress === 100);
+        (progress.status === 'SUCCESS' || progress.status === 'COMPLETED');
 
     const isError = (progress && progress.status === 'ERROR') ||
         error ||
         uploadError;
 
+    // Запрос прогресса при подключении
     useEffect(() => {
         if (connected && taskId) {
-            console.log('🔌 WebSocket connected, requesting progress for task:', taskId);
+            console.log('🔌 WebSocket connected, requesting progress...');
             requestProgress();
-
-            const timeoutId = setTimeout(() => {
+            // Повторный запрос через 2 секунды на случай, если первый не дошёл
+            const timer = setTimeout(() => {
                 if (connected && taskId) {
-                    console.log('⏰ Requesting progress again...');
                     requestProgress();
                 }
             }, 2000);
-
-            return () => clearTimeout(timeoutId);
+            return () => clearTimeout(timer);
         }
     }, [connected, taskId, requestProgress]);
 
-    useEffect(() => {
-        console.log('📊 Current progress state:', progress);
-    }, [progress]);
-
     return (
         <div className="file-upload-container">
-            {/* Шапка */}
             <div className="header">
-                <h1 className="title">CIS Search</h1>
-                <p className="subtitle">Загрузите файл для поиска и проверки CIS кодов</p>
+                <h1 className="title">CIS Info</h1>
+                <p className="subtitle">Загрузите файл для получения информации по CIS кодам</p>
             </div>
 
-            {/* Основная карточка */}
             <div className="main-card">
-                {/* Выбор файла */}
                 <div className="upload-area" onClick={() => document.getElementById('fileInput').click()}>
                     <input
                         id="fileInput"
@@ -260,7 +212,6 @@ const FileUpload = () => {
                     </div>
                 </div>
 
-                {/* Кнопка загрузки */}
                 <button
                     className="btn-upload"
                     onClick={handleUpload}
@@ -276,7 +227,6 @@ const FileUpload = () => {
                     )}
                 </button>
 
-                {/* Статус подключения */}
                 <div className="connection-status">
                     <span className={`status-dot ${connected ? 'connected' : 'disconnected'}`} />
                     <span className="status-text">
@@ -290,7 +240,7 @@ const FileUpload = () => {
                 </div>
             </div>
 
-            {/* Настройка колонок */}
+            {/* Выбор колонок */}
             <div className="columns-section">
                 <div className="columns-header" onClick={() => setIsColumnSelectionOpen(!isColumnSelectionOpen)}>
                     <div className="columns-header-left">
@@ -346,7 +296,7 @@ const FileUpload = () => {
                         <div className="success-content">
                             <span className="success-title">Обработка завершена успешно!</span>
                             <span className="success-subtitle">
-                                Тип отчета: CIS SEARCH
+                                Тип отчета: CIS INFO
                             </span>
                         </div>
                         <button
@@ -367,7 +317,7 @@ const FileUpload = () => {
                         <div className="error-content">
                             <span className="error-title">Ошибка</span>
                             <span className="error-text">
-                                {error?.message || progress?.message || 'Неизвестная ошибка'}
+                                {progress?.errorDetails || error?.message || 'Неизвестная ошибка'}
                             </span>
                         </div>
                     </div>
@@ -389,4 +339,4 @@ const FileUpload = () => {
     );
 };
 
-export default FileUpload;
+export default FileUpload; // <-- ВАЖНО: добавлен экспорт
